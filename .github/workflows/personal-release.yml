@@ -56,52 +56,6 @@ jobs:
           name: windows
           path: biliupR-*.zip
 
-  linux-arm64:
-    name: Linux arm64 (binary)
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '20'
-      - name: Build frontend
-        run: |
-          npm ci
-          npm run build
-      - name: Fetch render fonts
-        run: |
-          set -eux
-          dir=crates/biliup-cli/assets/render-tools/fonts
-          mkdir -p "$dir"
-          curl -fsSL --retry 3 -o "$dir/NotoSansSC-Regular.otf" 'https://raw.githubusercontent.com/notofonts/noto-cjk/f8d157532fbfaeda587e826d4cd5b21a49186f7c/Sans/OTF/SimplifiedChinese/NotoSansCJKsc-Regular.otf'
-          echo "2c76254f6fc379fddfce0a7e84fb5385bb135d3e399294f6eeb6680d0365b74b  $dir/NotoSansSC-Regular.otf" | sha256sum -c -
-          curl -fsSL --retry 3 -o "$dir/NotoEmoji.ttf" 'https://raw.githubusercontent.com/google/fonts/47d54ca1ebb14fd864695f1d39dc734f39017c33/ofl/notoemoji/NotoEmoji%5Bwght%5D.ttf'
-          echo "de6c18832938afc99caf132b39d6a30a19bac7f2e812e28db2535b4608d27551  $dir/NotoEmoji.ttf" | sha256sum -c -
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: aarch64-unknown-linux-gnu
-      - uses: taiki-e/install-action@17db32337b3715288dea8304bf85edea507ed2df # v2.91.4
-        with:
-          tool: cross
-      - name: Build release binary (cross)
-        env:
-          CARGO_PROFILE_RELEASE_LTO: thin
-          CARGO_PROFILE_RELEASE_CODEGEN_UNITS: 16
-        run: cross build --release --locked --target aarch64-unknown-linux-gnu --bin biliup
-      - name: Package (same layout as official biliupR-v*-aarch64-unknown-linux-gnu.tar.xz)
-        run: |
-          set -eux
-          pkg="biliupR-${GITHUB_REF_NAME}-aarch64-unknown-linux-gnu"
-          mkdir -p "dist/${pkg}"
-          cp "target/aarch64-unknown-linux-gnu/release/biliup" "dist/${pkg}/"
-          cp crates/danmaku-factory/THIRD-PARTY-NOTICES.txt "dist/${pkg}/"
-          cp -R crates/biliup-cli/assets/render-tools "dist/${pkg}/render-tools"
-          tar cJf "${pkg}.tar.xz" -C dist "${pkg}"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: linux-arm64
-          path: biliupR-*.tar.xz
-
   docker-arm64:
     name: Docker image (linux/arm64, for N1)
     runs-on: ubuntu-24.04-arm
@@ -124,7 +78,7 @@ jobs:
 
   publish:
     name: Publish Release
-    needs: [windows, linux-arm64, docker-arm64]
+    needs: [windows, docker-arm64]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
@@ -143,8 +97,7 @@ jobs:
           **个人构建（非官方发布）**：基于 upstream `master` 492a521 + PR #1967（`8a89a37`），仅自己使用。
 
           - `biliupR-<tag>-x86_64-windows.zip`：电脑端（Windows x64，解压后 `biliup.exe` + `render-tools/`，与官方 `biliupR-v1.5.1-x86_64-windows.zip` 同结构）
-          - `biliupR-<tag>-aarch64-unknown-linux-gnu.tar.xz`：Linux arm64 二进制包（glibc，可放进 Debian 系容器）
-          - `SHA256SUMS.txt`：上面两个包的校验值
+          - `SHA256SUMS.txt`：上面包的校验值
           - N1 盒子用镜像（linux/arm64，已推到 GHCR）：`ghcr.io/sanye223/biliup:${TAG}`（另有一个固定别名 `ghcr.io/sanye223/biliup:pr1967`）
           EOF
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
